@@ -19,15 +19,20 @@ const options = {
       }
     ],
 
-    components: {
-      securitySchemes: {
-        bearerAuth: {
-          type: 'http',
-          scheme: 'bearer',
-          bearerFormat: 'JWT'
-        }
-      }
+   components: {
+  securitySchemes: {
+    bearerAuth: {
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT'
     },
+    cookieAuth: {
+      type: 'apiKey',
+      in: 'cookie',
+      name: 'refreshToken'
+    }
+  }
+},
 
     tags: [
       { name: 'Health', description: 'Etat du serveur' },

@@ -5,7 +5,7 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET =
   process.env.JWT_SECRET || 'test_secret';
 
-process.env.JWT_EXPIRES = '1h';
+process.env.JWT_EXPIRES = '15m';
 
 process.env.CLIENT_URL = 'http://localhost:5173';
 
@@ -18,3 +18,5 @@ if (!/test/i.test(process.env.MONGO_URI.split('?')[0])) {
     'MONGO_URI_TEST doit désigner une base dont le nom contient "test"'
   );
 }
+process.env.JWT_REFRESH_SECRET = 'refresh_secret_uniquement_pour_tests';
+process.env.JWT_REFRESH_EXPIRES = '7d';

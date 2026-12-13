@@ -300,3 +300,29 @@
  *       403:
  *         description: Accès interdit
  */
+/**
+ * @openapi
+ * /auth/refresh:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Renouveler l'access token
+ *     description: Utilise le refresh token stocké dans un cookie HttpOnly.
+ *     security:
+ *       - cookieAuth: []
+ *     responses:
+ *       200:
+ *         description: Nouveau token généré
+ *       401:
+ *         description: Refresh token absent, expiré ou révoqué
+ *       429:
+ *         description: Trop de demandes de renouvellement
+ *
+ * /auth/logout:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Déconnecter un utilisateur
+ *     description: Révoque le refresh token et supprime le cookie.
+ *     responses:
+ *       200:
+ *         description: Déconnexion réussie
+ */
