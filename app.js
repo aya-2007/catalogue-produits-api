@@ -1,4 +1,6 @@
 require('dotenv').config({ quiet: true });
+const swaggerUi = require('swagger-ui-express');
+const swaggerSpec = require('./src/config/swagger');
 
 const express = require('express');
 const cors = require('cors');
@@ -40,6 +42,13 @@ app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/orders', orderRoutes);
 
+app.use(notFound);
+app.use(errorHandler);
+app.use(
+  '/api-docs',
+  swaggerUi.serve,
+  swaggerUi.setup(swaggerSpec)
+);
 app.use(notFound);
 app.use(errorHandler);
 
