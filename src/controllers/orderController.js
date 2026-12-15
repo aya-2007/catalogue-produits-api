@@ -1,103 +1,101 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const httpError = require('../utils/httpError');
+const mongoose = require('mongoose');
 
 exports.create = async (req, res) => {
   const wanted = new Map();
 
   for (const { productId, quantity } of req.body.items) {
-    wanted.set(productId, (wanted.get(productId) || 0) + quantity);
-  }
-
-  const products = await Product.find({
-    _id: { $in: [...wanted.keys()] }
-  });
-
-  const byId = new Map(products.map((p) => [p.id, p]));
-
-  const items = [];
-  let total = 0;
-
-  for (const [productId, quantity] of wanted) {
-    const product = byId.get(productId);
-
-    if (!product) {
-      throw httpError(404, `Produit introuvable : ${productId}`);
-    }
-
-    if (product.stock < quantity) {
-      throw httpError(
-        400,
-        `Stock insuffisant pour « ${product.title} » (disponible : ${product.stock})`
-      );
-    }
-
-    items.push({
-      product: product._id,
-      title: product.title,
-      price: product.price,
-      quantity
-    });
-
-    total += product.price * quantity;
-  }
-
-  total = Math.round(total * 100) / 100;
-
-  const decremented = [];
-
-  const restore = () =>
-    Promise.all(
-      decremented.map((i) =>
-        Product.updateOne(
-          { _id: i.product },
-          { $inc: { stock: i.quantity } }
-        )
-      )
+    wanted.set(
+      productId,
+      (wanted.get(productId) || 0) + quantity
     );
+  }
+
+  const session = await mongoose.startSession();
+
+  let order;
 
   try {
-    for (const item of items) {
-      const r = await Product.updateOne(
-        {
-          _id: item.product,
-          stock: { $gte: item.quantity }
-        },
-        {
-          $inc: { stock: -item.quantity }
-        }
-      );
+    await session.withTransaction(async () => {
+      const items = [];
+      let total = 0;
 
-      if (r.modifiedCount !== 1) {
-        throw httpError(
-          400,
-          `Stock insuffisant pour « ${item.title} »`
+      for (const [productId, quantity] of wanted) {
+
+        const product = await Product.findOneAndUpdate(
+          {
+            _id: productId,
+            stock: { $gte: quantity }
+          },
+          {
+            $inc: { stock: -quantity }
+          },
+          {
+            session,
+            returnDocument: 'after'
+          }
         );
+
+        if (!product) {
+          const exists = await Product.exists({
+            _id: productId
+          }).session(session);
+
+          if (!exists) {
+            throw httpError(
+              404,
+              `Produit introuvable : ${productId}`
+            );
+          }
+
+          throw httpError(
+            400,
+            `Stock insuffisant : ${productId}`
+          );
+        }
+
+        items.push({
+          product: product._id,
+          title: product.title,
+          price: product.price,
+          quantity
+        });
+
+        total += product.price * quantity;
       }
 
-      decremented.push(item);
-    }
+      total = Math.round(total * 100) / 100;
 
-    const order = await Order.create({
-      user: req.user.id,
-      items,
-      total
+      const orders = await Order.create(
+        [
+          {
+            user: req.user.id,
+            items,
+            total
+          }
+        ],
+        { session }
+      );
+
+      order = orders[0];
     });
 
     res.status(201).json(order);
 
-  } catch (err) {
-    await restore();
-    throw err;
+  } finally {
+    await session.endSession();
   }
 };
-
 exports.list = async (req, res) => {
   const isAdmin = req.user.role === 'admin';
 
   const query = Order.find(
     isAdmin ? {} : { user: req.user.id }
-  ).sort({ createdAt: -1 });
+  )
+    .sort({ createdAt: -1 })
+    .populate('items.product', 'title price thumbnail');
 
   if (isAdmin) {
     query.populate('user', 'nom email');

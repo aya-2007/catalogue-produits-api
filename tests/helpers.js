@@ -12,7 +12,31 @@ const connect = async () => {
     runtimeAdapters: { os }
   });
 
-  console.log('Connexion MongoDB TEST réussie');
+  const dbName = mongoose.connection.db.databaseName;
+
+  if (!/(^test$|_test$)/i.test(dbName)) {
+    await mongoose.disconnect();
+    throw new Error('Base de test obligatoire');
+  }
+
+  const info = await mongoose.connection.db
+    .admin()
+    .command({ hello: 1 });
+
+  if (!info.setName) {
+    await mongoose.disconnect();
+    throw new Error('Replica Set obligatoire');
+  }
+if (!/(^test$|_test$)/i.test(mongoose.connection.db?.databaseName || '')) {
+  throw new Error('Suppression interdite hors base de test');
+}
+  await Promise.all(
+    Object.values(mongoose.models)
+      .map(model => model.init())
+  );
+
+  console.log('Base TEST :', dbName);
+  console.log('Replica Set :', info.setName);
 };
 
 const disconnect = () =>

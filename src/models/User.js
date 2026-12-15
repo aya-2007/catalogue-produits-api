@@ -31,7 +31,12 @@ const userSchema = new mongoose.Schema(
     refreshTokenHash: {
       type: String,
       select: false
-    }
+    },
+
+    favorites: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Product'
+    }]
   },
 
   {

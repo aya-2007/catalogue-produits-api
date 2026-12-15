@@ -1,6 +1,6 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
-
+const Order = require('../src/models/Order');
 const {
   app, connect, disconnect,
   clearDb, tokenFor
@@ -53,43 +53,41 @@ describe('POST /orders', () => {
       .stock).toBe(3);
   });
 
-  it('400 : stock insuffisant, stock inchangé et aucune commande créée', async () => {
-    const a = await mkProduct({
-      title: 'A',
-      stock: 5
-    });
-
-    const b = await mkProduct({
-      title: 'B',
-      stock: 1
-    });
-
-    const { token } = await tokenFor();
-
-    const res = await request(app)
-      .post('/api/v1/orders')
-      .set('Authorization', `Bearer ${token}`)
-      .send({
-        items: [
-          { productId: a.id, quantity: 2 },
-          { productId: b.id, quantity: 3 }
-        ]
-      });
-
-    expect(res.status).toBe(400);
-
-    expect((await Product.findById(a.id))
-      .stock).toBe(5);
-
-    expect((await Product.findById(b.id))
-      .stock).toBe(1);
-
-    const list = await request(app)
-      .get('/api/v1/orders')
-      .set('Authorization', `Bearer ${token}`);
-
-    expect(list.body.data).toHaveLength(0);
+  it('400 : rollback de la transaction si stock insuffisant', async () => {
+  const a = await mkProduct({
+    title: 'Produit A',
+    stock: 10
   });
+
+  const b = await mkProduct({
+    title: 'Produit B',
+    stock: 0
+  });
+
+  const { token } = await tokenFor();
+
+  const res = await request(app)
+    .post('/api/v1/orders')
+    .set('Authorization', `Bearer ${token}`)
+    .send({
+      items: [
+        { productId: a.id, quantity: 2 },
+        { productId: b.id, quantity: 1 }
+      ]
+    });
+
+  expect(res.status).toBe(400);
+
+  // Verification du rollback
+  const productA = await Product.findById(a.id);
+  const productB = await Product.findById(b.id);
+
+  expect(productA.stock).toBe(10);
+  expect(productB.stock).toBe(0);
+
+  // Aucune commande creee
+  expect(await Order.countDocuments()).toBe(0);
+});
 
   it('404 : produit inexistant ; 400 : corps invalide ; 401 : sans jeton', async () => {
     const { token } = await tokenFor();
