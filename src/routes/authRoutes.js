@@ -33,14 +33,20 @@ router.post(
   '/register',
   [
     body('nom')
-      .trim()
-      .notEmpty()
-      .withMessage('Le nom est obligatoire'),
+  .isString()
+  .bail()
+  .trim()
+  .notEmpty()
+  .withMessage('Le nom est obligatoire'),
 
     body('email')
-      .isEmail()
-      .withMessage('Email invalide')
-      .normalizeEmail(),
+  .isString()
+  .withMessage('Email doit etre une chaine')
+  .bail()
+  .isEmail()
+  .withMessage('Email invalide')
+  .bail()
+  .normalizeEmail(),
 
     body('password')
       .isString()

@@ -5,6 +5,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const statsRoutes = require('./src/routes/statsRoutes');
+const sanitize = require('./src/middlewares/sanitize');
 
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./src/config/swagger');
@@ -47,8 +48,8 @@ app.use(
 
 // Middlewares
 app.use(express.json({ limit: '10kb' }));
+app.use(sanitize);
 app.use(cookieParser());
-
 // Health
 app.get('/api/v1/health', (req, res) => {
   res.json({ status: 'OK' });

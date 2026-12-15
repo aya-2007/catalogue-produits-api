@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const User = require('../models/User');
 const httpError = require('../utils/httpError');
 
-const SALT_ROUNDS = 10;
+const SALT_ROUNDS = 12;
 const INVALID_CREDENTIALS = 'Email ou mot de passe incorrect';
 
 const DUMMY_HASH = bcrypt.hashSync(
@@ -68,7 +68,9 @@ function setRefreshCookie(res, token) {
 
 // INSCRIPTION
 exports.register = async (req, res) => {
-  const { nom, email, password } = req.body;
+  const nom = String(req.body.nom);
+const email = String(req.body.email);
+const password = String(req.body.password);
 
   if (await User.exists({ email })) {
     throw httpError(409, 'Cet email est déjà utilisé');
@@ -87,7 +89,8 @@ exports.register = async (req, res) => {
 
 // CONNEXION
 exports.login = async (req, res) => {
-  const { email, password } = req.body;
+  const email = String(req.body.email);
+const password = String(req.body.password);
 
   const user = await User.findOne({ email })
     .select('+password');
