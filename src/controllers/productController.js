@@ -1,5 +1,6 @@
 const Product = require('../models/Product');
 const httpError = require('../utils/httpError');
+const statsCache = require('../utils/statsCache');
 
 const SORTS = {
   price: { price: 1 },
@@ -54,7 +55,9 @@ exports.list = async (req, res) => {
     50
   );
 
-  const filter = {};
+  const filter = {
+  deletedAt: null
+};
 
   // Filtre par categorie
   if (
@@ -65,14 +68,24 @@ exports.list = async (req, res) => {
   }
 
   // Recherche securisee
-  if (
-    typeof req.query.q === 'string' &&
-    req.query.q.trim()
-  ) {
-    filter.title = {
-      $regex: escapeRegex(req.query.q.trim()),
-      $options: 'i'
-    };
+    // Recherche classique ou plein texte
+  const fullText = req.query.searchMode === 'text';
+
+  const q = typeof req.query.q === 'string'
+    ? req.query.q.trim()
+    : '';
+
+  if (q) {
+    if (fullText) {
+      filter.$text = {
+        $search: q
+      };
+    } else {
+      filter.title = {
+        $regex: escapeRegex(q),
+        $options: 'i'
+      };
+    }
   }
 
   // Filtre par prix
@@ -120,24 +133,38 @@ exports.list = async (req, res) => {
     throw httpError(400, 'inStock invalide');
   }
 
-  // Tri stable
+    // Tri par pertinence ou tri classique
+  const useTextScore = fullText && Boolean(q);
+
   const selectedSort = Object.hasOwn(
     SORTS, req.query.sort
   )
     ? SORTS[req.query.sort]
     : { createdAt: -1 };
 
-  const sort = {
-    ...selectedSort,
-    _id: 1
-  };
+  const sort = useTextScore
+    ? {
+        score: { $meta: 'textScore' },
+        _id: 1
+      }
+    : {
+        ...selectedSort,
+        _id: 1
+      };
 
-  // Requete optimisee
+  const query = Product.find(filter)
+    .select(
+      'title description category price stock rating ratingCount thumbnail createdAt updatedAt'
+    );
+
+  if (useTextScore) {
+    query.select({
+      score: { $meta: 'textScore' }
+    });
+  }
+
   const [products, total] = await Promise.all([
-    Product.find(filter)
-      .select(
-        'title description category price stock rating ratingCount thumbnail createdAt updatedAt'
-      )
+    query
       .sort(sort)
       .skip((page - 1) * limit)
       .limit(limit)
@@ -146,7 +173,6 @@ exports.list = async (req, res) => {
     Product.countDocuments(filter)
   ]);
 
-  // Conserver le format id utilise par React
   const data = products.map(({ _id, ...product }) => ({
     ...product,
     id: _id.toString()
@@ -159,11 +185,13 @@ exports.list = async (req, res) => {
     pages: Math.ceil(total / limit)
   });
 };
-
+// GET : Categories
 // GET : Categories
 exports.categories = async (req, res) => {
   const data = (
-    await Product.distinct('category')
+    await Product.distinct('category', {
+      deletedAt: null
+    })
   ).sort();
 
   res.json({ data });
@@ -171,12 +199,17 @@ exports.categories = async (req, res) => {
 
 // GET : Un produit
 exports.getOne = async (req, res) => {
-  const product = await Product.findById(req.params.id);
+  const product = await Product.findOne({
+    _id: req.params.id,
+    deletedAt: null
+  });
 
   if (!product) {
     throw httpError(404, 'Produit introuvable');
   }
 
+  statsCache.invalidate();
+  
   res.json(product);
 };
 
@@ -189,8 +222,11 @@ exports.create = async (req, res) => {
 
 // PUT : Modifier un produit
 exports.update = async (req, res) => {
-  const product = await Product.findByIdAndUpdate(
-    req.params.id,
+  const product = await Product.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      deletedAt: null
+    },
     pick(req.body),
     {
       returnDocument: 'after',
@@ -205,10 +241,19 @@ exports.update = async (req, res) => {
   res.json(product);
 };
 
-// DELETE : Supprimer un produit
+// DELETE : Soft Delete
 exports.remove = async (req, res) => {
-  const product = await Product.findByIdAndDelete(
-    req.params.id
+  const product = await Product.findOneAndUpdate(
+    {
+      _id: req.params.id,
+      deletedAt: null
+    },
+    {
+      $set: {
+        isDeleted: true,
+        deletedAt: new Date()
+      }
+    }
   );
 
   if (!product) {

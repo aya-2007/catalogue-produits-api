@@ -40,9 +40,17 @@ const productSchema = new mongoose.Schema(
       min: 0
     },
     thumbnail: {
-      type: String,
-      default: ''
-    }
+  type: String,
+  default: ''
+},
+isDeleted: {
+  type: Boolean,
+  default: false
+},
+deletedAt: {
+  type: Date,
+  default: null
+}
   },
   {
     timestamps: true,
@@ -58,5 +66,17 @@ const productSchema = new mongoose.Schema(
 );
 
 productSchema.index({ category: 1, price: 1 });
+
+productSchema.index(
+  { title: 'text', description: 'text' },
+  {
+    name: 'title_text_description_text',
+    weights: {
+      title: 3,
+      description: 1
+    },
+    default_language: 'english'
+  }
+);
 
 module.exports = mongoose.model('Product', productSchema);

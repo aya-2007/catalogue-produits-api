@@ -1,52 +1,69 @@
-# API Catalogue Produits (Partie 2)
+# API Catalogue de Produits — Parties 2 et 3
 
-Node.js - Express 5 - MongoDB/Mongoose
-JWT - bcrypt - Jest/Supertest
+API REST sécurisée pour la gestion d'un catalogue de produits, des utilisateurs, des commandes, des avis et des favoris.
 
-## Installation
+## Technologies utilisées
+
+- Node.js et Express 5
+- MongoDB et Mongoose
+- JWT et bcrypt
+- Jest et Supertest
+- Swagger / OpenAPI
+- Node Cache
+
+## Installation et démarrage
 
 ```powershell
 npm install
 Copy-Item .env.example .env
+```
+
+Configurer les variables d'environnement avant de démarrer l'application.
+
+MongoDB doit être démarré avec un Replica Set nommé `rs0` et une authentification activée.
+
+Créer deux bases distinctes :
+
+- `catalogue` : base de développement.
+- `catalogue_test` : base réservée aux tests.
+
+Créer un utilisateur MongoDB avec le rôle `readWrite` sur chaque base, puis configurer les URI correspondantes dans `.env`.
+
+```powershell
 npm run seed
 npm run dev
 ```
 
-Configurer les variables dans le fichier .env.
-MongoDB doit être démarré.
+- API : http://localhost:3000/api/v1
+- Vérification : http://localhost:3000/api/v1/health
+- Documentation Swagger : http://localhost:3000/api-docs
 
-URL : http://localhost:3000/api/v1/health
+## Fonctionnalités
 
-## Tests
-
-```powershell
-npm test
-npm run coverage
-```
-
-Les tests utilisent une base MongoDB distincte :
-MONGO_URI_TEST.
-
-## Résultats des tests
-
-- Test Suites : 3/3 réussies
-- Tests : 25/25 réussis
-- Statements : 87.86 %
-- Branches : 78.21 %
-- Functions : 88.88 %
-- Lines : 89 %
-
-Rapport : coverage/lcov-report/index.html
+- Inscription et connexion des utilisateurs.
+- Authentification JWT avec Refresh Token.
+- Gestion des rôles admin et user.
+- Gestion des produits et des commandes.
+- Recherche, pagination, tri et filtres avancés.
+- Gestion des avis et calcul de la note moyenne.
+- Gestion des favoris.
+- Statistiques avec les agrégations MongoDB.
+- Transactions pour la création des commandes.
+- Recherche plein texte.
+- Suppression logique (Soft Delete).
+- Cache des statistiques.
 
 ## Endpoints
 
-Préfixe : /api/v1
+Préfixe : `/api/v1`
 
-| Méthode | URL | Accès |
+| Méthode | Route | Accès |
 |---|---|---|
 | GET | /health | Public |
 | POST | /auth/register | Public |
 | POST | /auth/login | Public |
+| POST | /auth/refresh | Refresh Token |
+| POST | /auth/logout | Déconnexion |
 | GET | /auth/me | Connecté |
 | GET | /products | Public |
 | GET | /products/categories | Public |
@@ -54,18 +71,49 @@ Préfixe : /api/v1
 | POST | /products | Admin |
 | PUT | /products/:id | Admin |
 | DELETE | /products/:id | Admin |
+| GET | /products/:id/reviews | Public |
+| POST | /products/:id/reviews | Connecté |
+| DELETE | /reviews/:id | Propriétaire ou admin |
+| GET | /users/me/favorites | Connecté |
+| POST | /users/me/favorites/:productId | Connecté |
+| DELETE | /users/me/favorites/:productId | Connecté |
 | POST | /orders | Connecté |
 | GET | /orders | Connecté |
 | GET | /orders/:id | Propriétaire ou admin |
 | GET | /users | Admin |
+| GET | /stats/top-customers | Admin |
+| GET | /stats/sales-by-category | Admin |
+| GET | /stats/monthly-revenue | Admin |
 
-## Sécurité
+## Recherche et filtres
 
-- Authentification JWT
-- Hachage des mots de passe avec bcrypt
-- Autorisation RBAC
-- Helmet et CORS
-- Validation des données
-- Rate limiting
+Paramètres disponibles :
 
-Le rôle admin est attribué via le seed.
+- `page` et `limit` : pagination.
+- `q` : recherche.
+- `category` : catégorie.
+- `minPrice` et `maxPrice` : intervalle de prix.
+- `inStock` : disponibilité.
+- `sort` : tri.
+- `searchMode=text` : recherche plein texte.
+
+Exemple :
+
+```text
+GET /api/v1/products?q=mascara&searchMode=text&maxPrice=100&inStock=true
+```
+
+Les avis utilisent une pagination par curseur avec `nextCursor`.
+
+## Optimisation des performances
+
+### Index MongoDB
+
+Un benchmark sur 50 000 produits a été réalisé avec un index composé sur la catégorie et le prix.
+
+| Indicateur | Sans index | Avec index |
+|---|---:|---:|
+| Documents examinés | 50 000 | 3 539 |
+| Temps d'exécution | 99 ms | 18 ms |
+
+La réduction du temps observée est de 

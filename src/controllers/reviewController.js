@@ -51,7 +51,10 @@ exports.list = async (req, res) => {
     throw httpError(400, 'Curseur invalide');
   }
 
-  if (!(await Product.exists({ _id: id }))) {
+  if (!(await Product.exists({
+  _id: id,
+  deletedAt: null
+}))) {
     throw httpError(404, 'Produit introuvable');
   }
 
@@ -87,7 +90,10 @@ exports.create = async (req, res) => {
   const { id } = req.params;
   const { rating, comment } = req.body;
 
-  if (!(await Product.exists({ _id: id }))) {
+  if (!(await Product.exists({
+  _id: id,
+  deletedAt: null
+}))) {
     throw httpError(404, 'Produit introuvable');
   }
 

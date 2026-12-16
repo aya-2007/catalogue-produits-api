@@ -6,10 +6,11 @@ const httpError = require('../utils/httpError');
 exports.list = async (req, res) => {
   const user = await User.findById(req.user.id)
     .select('favorites')
-    .populate(
-      'favorites',
-      'title price thumbnail'
-    );
+    .populate({
+      path: 'favorites',
+      select: 'title price thumbnail',
+      match: { deletedAt: null }
+    });
 
   if (!user) {
     throw httpError(404, 'Utilisateur introuvable');
@@ -24,7 +25,10 @@ exports.list = async (req, res) => {
 exports.add = async (req, res) => {
   const { productId } = req.params;
 
-  if (!(await Product.exists({ _id: productId }))) {
+  if (!(await Product.exists({
+    _id: productId,
+    deletedAt: null
+  }))) {
     throw httpError(404, 'Produit introuvable');
   }
 

@@ -5,6 +5,7 @@ const request = require('supertest');
 const app = require('../app');
 const User = require('../src/models/User');
 const Product = require('../src/models/Product');
+const statsCache = require('../src/utils/statsCache');
 
 const connect = async () => {
   await mongoose.connect(process.env.MONGO_URI, {
@@ -43,9 +44,16 @@ const disconnect = () =>
   mongoose.disconnect();
 
 async function clearDb() {
+  statsCache.invalidate();
+  const dbName = mongoose.connection.db?.databaseName || '';
+
+  if (!/(^test$|_test$)/i.test(dbName)) {
+    throw new Error('Suppression interdite hors base de test');
+  }
+
   await Promise.all(
     Object.values(mongoose.connection.collections)
-      .map((c) => c.deleteMany({}))
+      .map(c => c.deleteMany({}))
   );
 }
 

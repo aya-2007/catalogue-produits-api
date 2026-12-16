@@ -1,5 +1,6 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
+const Product = require('../src/models/Product');
 
 const {
   app, connect, disconnect, clearDb,
@@ -193,4 +194,104 @@ describe('POST/PUT/DELETE /products (admin)', () => {
         'title', 'price', 'stock'
       ]));
   });
+});
+
+describe('Bonus : Soft Delete', () => {
+
+  it('conserve le produit dans MongoDB apres suppression', async () => {
+    const { token } = await tokenFor({
+      email: 'admin@test.com',
+      role: 'admin'
+    });
+
+    const [product] = await seedProducts(1);
+
+    const res = await request(app)
+      .delete(`/api/v1/products/${product.id}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(res.status).toBe(204);
+
+    const saved = await Product.findById(product.id);
+
+    expect(saved).not.toBeNull();
+    expect(saved.isDeleted).toBe(true);
+    expect(saved.deletedAt).toBeInstanceOf(Date);
+  });
+
+  it('masque le produit supprime du catalogue', async () => {
+    const { token } = await tokenFor({
+      email: 'admin@test.com',
+      role: 'admin'
+    });
+
+    const [product] = await seedProducts(1);
+
+    const deleted = await request(app)
+      .delete(`/api/v1/products/${product.id}`)
+      .set('Authorization', `Bearer ${token}`);
+
+    expect(deleted.status).toBe(204);
+
+    const list = await request(app)
+      .get('/api/v1/products');
+
+    expect(list.status).toBe(200);
+    expect(list.body.total).toBe(0);
+    expect(list.body.data).toHaveLength(0);
+
+    const detail = await request(app)
+      .get(`/api/v1/products/${product.id}`);
+
+    expect(detail.status).toBe(404);
+
+    const categories = await request(app)
+      .get('/api/v1/products/categories');
+
+    expect(categories.status).toBe(200);
+    expect(categories.body.data).toHaveLength(0);
+  });
+
+});
+
+describe('Bonus : Recherche plein texte', () => {
+
+  it('combine la recherche textuelle et les filtres', async () => {
+    await Product.create([
+      {
+        title: 'Mascara Beauty',
+        description: 'Waterproof mascara',
+        category: 'beauty',
+        price: 20,
+        stock: 10
+      },
+      {
+        title: 'Mascara Premium',
+        category: 'beauty',
+        price: 200,
+        stock: 5
+      },
+      {
+        title: 'Mascara Classic',
+        category: 'beauty',
+        price: 15,
+        stock: 0
+      }
+    ]);
+
+    const res = await request(app)
+      .get('/api/v1/products')
+      .query({
+        q: 'mascara',
+        searchMode: 'text',
+        maxPrice: 100,
+        inStock: true
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(1);
+    expect(res.body.data[0].title).toBe('Mascara Beauty');
+    expect(res.body.data[0].score).toBeGreaterThan(0);
+  });
+
 });

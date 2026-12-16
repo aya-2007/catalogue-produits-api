@@ -2,6 +2,7 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const httpError = require('../utils/httpError');
 const mongoose = require('mongoose');
+const statsCache = require('../utils/statsCache');
 
 exports.create = async (req, res) => {
   const wanted = new Map();
@@ -26,9 +27,10 @@ exports.create = async (req, res) => {
 
         const product = await Product.findOneAndUpdate(
           {
-            _id: productId,
-            stock: { $gte: quantity }
-          },
+  _id: productId,
+  deletedAt: null,
+  stock: { $gte: quantity }
+},
           {
             $inc: { stock: -quantity }
           },
@@ -40,8 +42,9 @@ exports.create = async (req, res) => {
 
         if (!product) {
           const exists = await Product.exists({
-            _id: productId
-          }).session(session);
+  _id: productId,
+  deletedAt: null
+}).session(session);
 
           if (!exists) {
             throw httpError(
@@ -82,7 +85,9 @@ exports.create = async (req, res) => {
       order = orders[0];
     });
 
-    res.status(201).json(order);
+    statsCache.invalidate();
+
+res.status(201).json(order);
 
   } finally {
     await session.endSession();

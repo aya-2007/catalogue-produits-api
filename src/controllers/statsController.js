@@ -1,9 +1,30 @@
 const Order = require('../models/Order');
 const httpError = require('../utils/httpError');
+const statsCache = require('../utils/statsCache');
+
+// Fonction commune pour le cache
+async function cachedStats(res, key, pipeline) {
+  const cached = statsCache.get(key);
+
+  if (cached !== undefined) {
+    res.set('X-Cache', 'HIT');
+    return res.json({ data: cached });
+  }
+
+  const version = statsCache.getVersion();
+
+  const data = await Order.aggregate(pipeline);
+
+  statsCache.set(key, data, version);
+
+  res.set('X-Cache', 'MISS');
+
+  return res.json({ data });
+}
 
 // Top 5 clients
 exports.topCustomers = async (req, res) => {
-  const data = await Order.aggregate([
+  return cachedStats(res, 'top-customers', [
     {
       $match: {
         status: { $in: ['paid', 'shipped'] }
@@ -44,13 +65,11 @@ exports.topCustomers = async (req, res) => {
       }
     }
   ]);
-
-  res.json({ data });
 };
 
 // Ventes par categorie
 exports.salesByCategory = async (req, res) => {
-  const data = await Order.aggregate([
+  return cachedStats(res, 'sales-by-category', [
     {
       $match: {
         status: { $in: ['paid', 'shipped'] }
@@ -81,14 +100,14 @@ exports.salesByCategory = async (req, res) => {
         revenue: {
           $sum: {
             $multiply: [
-  {
-    $ifNull: [
-      '$items.unitPrice',
-      '$items.price'
-    ]
-  },
-  '$items.quantity'
-]
+              {
+                $ifNull: [
+                  '$items.unitPrice',
+                  '$items.price'
+                ]
+              },
+              '$items.quantity'
+            ]
           }
         },
         quantity: {
@@ -108,8 +127,6 @@ exports.salesByCategory = async (req, res) => {
       }
     }
   ]);
-
-  res.json({ data });
 };
 
 // Chiffre d'affaires mensuel
@@ -117,6 +134,8 @@ exports.monthlyRevenue = async (req, res) => {
   const filter = {
     status: { $in: ['paid', 'shipped'] }
   };
+
+  let cacheKey = 'monthly-revenue-all';
 
   if (req.query.year !== undefined) {
     const year = Number(req.query.year);
@@ -129,13 +148,15 @@ exports.monthlyRevenue = async (req, res) => {
       throw httpError(400, 'Annee invalide');
     }
 
+    cacheKey = `monthly-revenue-${year}`;
+
     filter.createdAt = {
       $gte: new Date(Date.UTC(year, 0, 1)),
       $lt: new Date(Date.UTC(year + 1, 0, 1))
     };
   }
 
-  const data = await Order.aggregate([
+  return cachedStats(res, cacheKey, [
     {
       $match: filter
     },
@@ -163,6 +184,4 @@ exports.monthlyRevenue = async (req, res) => {
       }
     }
   ]);
-
-  res.json({ data });
 };
